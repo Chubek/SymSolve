@@ -1,0 +1,10 @@
+expression   = equation | sum ;
+equation     = sum , "=" , sum ;
+sum          = product , { ("+" | "-") , product } ;
+product      = unary , { ("*" | "/") , unary } ;
+unary        = [ "-" ] , power ;
+power        = primary , [ "^" , unary ] ;  (* right-associative *)
+primary      = number | identifier | function_call | "(" , sum , ")" ;
+function_call= identifier , "(" , [ sum , { "," , sum } ] , ")" ;
+number       = digit , { digit } , [ "/" , digit , { digit } ] ;
+identifier   = (letter | "_") , { letter | digit | "_" } ;
