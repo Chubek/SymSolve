@@ -27,6 +27,7 @@ Directives:
 - `%plugin unload <name>`.
 - `%plugin list-installed`.
 - `%plugin install <header>`.
+- `%plugin install-stdplugin`.
 
 Plugin directive semantics:
 - session-level tracking only;
@@ -34,3 +35,4 @@ Plugin directive semantics:
 
 Environment:
 - `SYMSOLVE_HOME` overrides `$HOME` for plugin install/list path resolution.
+- `SYMSOLVE_NO_STDPLUGIN_AUTO_INSTALL=1` disables default stdplugin header copy into the user plugin dir.

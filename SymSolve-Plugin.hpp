@@ -66,12 +66,15 @@ inline std::unique_ptr<Plugin> create_plugin(const std::string &name) {
 
 } // namespace symsolve
 
-#define PluginName(v) inline const char *SYMSOLVE_PLUGIN_NAME = v;
-#define PluginSummary(v) inline const char *SYMSOLVE_PLUGIN_SUMMARY = v;
-#define PluginDocumentationFile(v) inline const char *SYMSOLVE_PLUGIN_DOC_FILE = v;
-#define PluginDocumentationDir(v) inline const char *SYMSOLVE_PLUGIN_DOC_DIR = v;
-#define PluginAuthor(v) inline const char *SYMSOLVE_PLUGIN_AUTHOR = v;
-#define PluginMaintainer(v) inline const char *SYMSOLVE_PLUGIN_MAINTAINER = v;
-#define PluginLicenseName(v) inline const char *SYMSOLVE_PLUGIN_LICENSE = v;
-#define PluginLicenseFile(v) inline const char *SYMSOLVE_PLUGIN_LICENSE_FILE = v;
-#define PluginMainClass(v) inline const char *SYMSOLVE_PLUGIN_MAIN_CLASS = #v;
+#define SYMSOLVE_PLUGIN_JOIN2(a, b) a##b
+#define SYMSOLVE_PLUGIN_JOIN(a, b) SYMSOLVE_PLUGIN_JOIN2(a, b)
+#define SYMSOLVE_PLUGIN_UNIQ(prefix) SYMSOLVE_PLUGIN_JOIN(prefix, __COUNTER__)
+#define PluginName(v) inline constexpr const char *SYMSOLVE_PLUGIN_UNIQ(SYMSOLVE_PLUGIN_NAME_) = v;
+#define PluginSummary(v) inline constexpr const char *SYMSOLVE_PLUGIN_UNIQ(SYMSOLVE_PLUGIN_SUMMARY_) = v;
+#define PluginDocumentationFile(v) inline constexpr const char *SYMSOLVE_PLUGIN_UNIQ(SYMSOLVE_PLUGIN_DOC_FILE_) = v;
+#define PluginDocumentationDir(v) inline constexpr const char *SYMSOLVE_PLUGIN_UNIQ(SYMSOLVE_PLUGIN_DOC_DIR_) = v;
+#define PluginAuthor(v) inline constexpr const char *SYMSOLVE_PLUGIN_UNIQ(SYMSOLVE_PLUGIN_AUTHOR_) = v;
+#define PluginMaintainer(v) inline constexpr const char *SYMSOLVE_PLUGIN_UNIQ(SYMSOLVE_PLUGIN_MAINTAINER_) = v;
+#define PluginLicenseName(v) inline constexpr const char *SYMSOLVE_PLUGIN_UNIQ(SYMSOLVE_PLUGIN_LICENSE_) = v;
+#define PluginLicenseFile(v) inline constexpr const char *SYMSOLVE_PLUGIN_UNIQ(SYMSOLVE_PLUGIN_LICENSE_FILE_) = v;
+#define PluginMainClass(v) inline constexpr const char *SYMSOLVE_PLUGIN_UNIQ(SYMSOLVE_PLUGIN_MAIN_CLASS_) = #v;

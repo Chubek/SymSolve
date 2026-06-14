@@ -4,6 +4,7 @@
 #include <fstream>
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -28,6 +29,7 @@ void print_help() {
       << "  symsolve-cli <scriptfile>\n"
       << "  symsolve-cli plugin --init --name Foo [--derive Numeric]\n"
       << "  symsolve-cli plugin --install <header>\n"
+      << "  symsolve-cli plugin --install-stdplugin [--force]\n"
       << "  symsolve-cli plugin --list-installed\n"
       << "  symsolve-cli compile <source.cpp> [compiler flags...]\n";
 }
@@ -43,9 +45,42 @@ std::string home_dir() {
 }
 
 std::filesystem::path user_plugin_dir() { return std::filesystem::path(home_dir()) / ".symsolve" / "plugins"; }
+std::filesystem::path bundled_stdplugin_dir() {
+  if (const char *env = std::getenv("SYMSOLVE_STDPLUGIN_DIR")) {
+    if (*env != '\0') return std::filesystem::path(env);
+  }
+  const auto cwd = std::filesystem::current_path();
+  const auto direct = cwd / "stdplugin";
+  if (std::filesystem::exists(direct) && std::filesystem::is_directory(direct)) return direct;
+  const auto parent = cwd.parent_path() / "stdplugin";
+  if (std::filesystem::exists(parent) && std::filesystem::is_directory(parent)) return parent;
+  return direct;
+}
+
+bool stdplugin_auto_install_enabled() {
+  const char *skip = std::getenv("SYMSOLVE_NO_STDPLUGIN_AUTO_INSTALL");
+  if (!skip) return true;
+  std::string v(skip);
+  std::transform(v.begin(), v.end(), v.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  return !(v == "1" || v == "true" || v == "on" || v == "yes");
+}
+
+void install_stdplugin_headers(bool force_overwrite = false) {
+  const auto src_dir = bundled_stdplugin_dir();
+  if (!std::filesystem::exists(src_dir) || !std::filesystem::is_directory(src_dir)) return;
+  for (const auto &entry : std::filesystem::directory_iterator(src_dir)) {
+    if (!entry.is_regular_file()) continue;
+    if (entry.path().extension() != ".hpp") continue;
+    const auto dst = user_plugin_dir() / entry.path().filename();
+    if (!force_overwrite && std::filesystem::exists(dst)) continue;
+    std::filesystem::copy_file(entry.path(), dst, force_overwrite ? std::filesystem::copy_options::overwrite_existing
+                                                                   : std::filesystem::copy_options::none);
+  }
+}
 
 void ensure_user_paths() {
   std::filesystem::create_directories(user_plugin_dir());
+  if (stdplugin_auto_install_enabled()) install_stdplugin_headers(false);
 }
 
 std::string trim_copy(const std::string &x) {
@@ -110,6 +145,12 @@ void cmd_plugin(const std::vector<std::string> &args) {
     if (std::filesystem::exists(dst)) throw std::runtime_error("refusing to overwrite " + dst.string());
     std::filesystem::copy_file(src, dst);
     std::cout << "installed " << dst.string() << "\n";
+    return;
+  }
+  if ((args.size() == 1 && args[0] == "--install-stdplugin")
+      || (args.size() == 2 && args[0] == "--install-stdplugin" && args[1] == "--force")) {
+    install_stdplugin_headers(args.size() == 2);
+    std::cout << "installed stdplugin headers into " << user_plugin_dir().string() << "\n";
     return;
   }
   if (args.size() == 1 && args[0] == "--list-installed") {

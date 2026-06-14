@@ -1,4 +1,4 @@
-#include "SymSolve-AppleSeed.hpp"
+#include "stdplugin/SymSolve-AppleSeed.hpp"
 
 #include <iostream>
 

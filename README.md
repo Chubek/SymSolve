@@ -3,7 +3,7 @@
 `SymSolve` is a compact symbolic math toolkit in modern C++17 with:
 - a header-only core API (`SymSolve.hpp`);
 - a lightweight plugin API (`SymSolve-Plugin.hpp`);
-- a numeric plugin example (`SymSolve-AppleSeed.hpp`);
+- bundled standard plugins (`stdplugin/*.hpp`, including `SymSolve-AppleSeed.hpp`);
 - a CLI (`symsolve-cli`).
 
 It targets practical symbolic workflows: parse, simplify, substitute, evaluate, differentiate, and solve small equation classes.
@@ -36,7 +36,7 @@ Solver scope:
 
 - `SymSolve.hpp` — header-only symbolic core.
 - `SymSolve-Plugin.hpp` — plugin interfaces, metadata macros, static registry.
-- `SymSolve-AppleSeed.hpp` — Newton-Raphson numeric plugin example.
+- `stdplugin/` — bundled standard plugin headers.
 - `symsolve-cli.cpp` — CLI and REPL.
 - `examples/` — focused usage samples.
 - `tests/test_symsolve.cpp` — regression and CLI smoke tests.
@@ -57,7 +57,8 @@ cmake --install build --prefix /your/prefix
 ```
 
 Installed artifacts:
-- headers (`SymSolve.hpp`, `SymSolve-Plugin.hpp`, `SymSolve-AppleSeed.hpp`);
+- headers (`SymSolve.hpp`, `SymSolve-Plugin.hpp`);
+- standard plugins under `${CMAKE_INSTALL_INCLUDEDIR}/stdplugin` (toggle: `SYMSOLVE_INSTALL_STDPLUGIN`);
 - `symsolve-cli`;
 - pkg-config file (`symsolve.pc`);
 - docs/syntax files (configurable in CMake options).
@@ -104,12 +105,14 @@ REPL directives:
 - `%plugin load|unload <name>`;
 - `%plugin list-installed`;
 - `%plugin install <header>`.
+- `%plugin install-stdplugin`.
 
 Plugin helper commands:
 
 ```bash
 symsolve-cli plugin --init --name Foo --derive Numeric
 symsolve-cli plugin --install Foo-SymSolve.hpp
+symsolve-cli plugin --install-stdplugin
 symsolve-cli plugin --list-installed
 ```
 
@@ -128,6 +131,7 @@ symsolve-cli compile my_tool.cpp -O2 -o my_tool
 ## Environment
 
 - `SYMSOLVE_HOME` overrides `$HOME` for plugin install/list resolution.
+- `SYMSOLVE_NO_STDPLUGIN_AUTO_INSTALL=1` disables default bundled-stdplugin auto-copy to user plugin dir.
 
 ## Stability Notes
 

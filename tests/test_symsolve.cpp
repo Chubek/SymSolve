@@ -1,4 +1,13 @@
-#include "SymSolve-AppleSeed.hpp"
+#include "stdplugin/SymSolve-AppleSeed.hpp"
+#include "stdplugin/SymSolve-CSVIO.hpp"
+#include "stdplugin/SymSolve-Explain.hpp"
+#include "stdplugin/SymSolve-ExtraTrig.hpp"
+#include "stdplugin/SymSolve-FormatterDemo.hpp"
+#include "stdplugin/SymSolve-JSONIO.hpp"
+#include "stdplugin/SymSolve-PlotStub.hpp"
+#include "stdplugin/SymSolve-PolyTools.hpp"
+#include "stdplugin/SymSolve-SessionTools.hpp"
+#include "stdplugin/SymSolve-UnitsLite.hpp"
 #include "SymSolve.hpp"
 
 #include <cmath>
@@ -91,6 +100,103 @@ int main() {
     auto nr = p.solve_numeric(eq, "x", opts);
     require(nr.ok, "appleseed converges");
     require(std::fabs(*nr.root - std::sqrt(2.0)) < 1e-6, "appleseed value");
+  }
+  {
+    symsolve::FormatterDemo p;
+    auto expr = symsolve::parse("x + 2*y");
+    auto infix = p.format_infix(expr);
+    auto tree = p.format_tree(expr);
+    require(infix.find("x") != std::string::npos, "formatter infix");
+    require(tree.find("Binary(Add)") != std::string::npos, "formatter tree");
+  }
+  {
+    symsolve::CSVIO p;
+    std::vector<std::pair<std::string, double>> rows{{"x", 1.25}, {"y", -2.0}};
+    auto csv = p.export_pairs(rows);
+    auto parsed = p.import_pairs(csv);
+    require(parsed.size() == 2, "csv rows");
+    require(parsed[0].first == "x", "csv first key");
+  }
+  {
+    symsolve::JSONIO p;
+    symsolve::Env env{{"x", 1.5}, {"y", -4.0}};
+    auto json = p.export_env(env);
+    auto round = p.import_env(json);
+    require(round.size() == env.size(), "json env size");
+    require(std::fabs(round["x"] - 1.5) < 1e-12, "json env x");
+  }
+  {
+    symsolve::SessionTools p;
+    symsolve::Env env{{"b", 2.0}, {"a", 1.0}};
+    auto report = p.report_vars(env);
+    auto dirs = p.directives();
+    require(report.find("a=1") != std::string::npos, "session report");
+    require(!dirs.empty(), "session directives");
+  }
+  {
+    symsolve::PlotStub p;
+    auto expr = symsolve::parse("x^2");
+    auto samples = p.sample(expr, "x", 0.0, 2.0, 3);
+    require(samples.size() == 3, "plot samples count");
+    require(std::fabs(samples[2].second - 4.0) < 1e-12, "plot sample value");
+    auto csv = p.render_ascii(samples);
+    require(csv.find("x,y") != std::string::npos, "plot csv header");
+  }
+  {
+    symsolve::UnitsLite p;
+    auto a = p.make(symsolve::num(2), "m");
+    auto b = p.make(symsolve::num(3), "m");
+    auto c = p.add(a, b);
+    require(p.render(c) == "5 m", "units add render");
+  }
+  {
+    symsolve::ExtraTrig p;
+    auto expr = symsolve::fn("sec", {symsolve::num(0)});
+    auto simp = p.simplify_extra(expr);
+    auto v = p.evaluate_extra(expr, {});
+    require(symsolve::to_string(simp).find("cos") != std::string::npos, "extratrig simplify");
+    require(std::fabs(v - 1.0) < 1e-12, "extratrig eval");
+  }
+  {
+    symsolve::Explain p;
+    auto lines = p.explain_simplify(symsolve::parse("x+0"));
+    auto dlines = p.explain_derivative(symsolve::parse("x^2"), "x");
+    require(lines.size() >= 2, "explain simplify lines");
+    require(dlines.size() >= 3, "explain derivative lines");
+  }
+  {
+    symsolve::PolyTools p;
+    auto expr = symsolve::parse("x^2 + 3*x + 2");
+    auto deg = p.degree(expr, "x");
+    auto coeff = p.coefficients(expr, "x");
+    auto hints = p.factor_hints(expr, "x");
+    require(deg == 2, "poly degree");
+    require(coeff[2].num == 1, "poly coeff x2");
+    require(!hints.empty(), "poly hints");
+  }
+  {
+    std::filesystem::create_directories("/tmp/symsolve_test_home_stdplugin");
+    const char *cmd = "SYMSOLVE_HOME=/tmp/symsolve_test_home_stdplugin ./symsolve-cli plugin --list-installed > /tmp/symsolve_cli_stdplugin_autoinstall.txt";
+    require(std::system(cmd) == 0, "stdplugin autoinstall list exits");
+    FILE *f = std::fopen("/tmp/symsolve_cli_stdplugin_autoinstall.txt", "r");
+    require(f != nullptr, "stdplugin autoinstall output readable");
+    std::string out;
+    char buf[512];
+    while (std::fgets(buf, sizeof(buf), f)) out += buf;
+    std::fclose(f);
+    require(out.find("SymSolve-AppleSeed.hpp") != std::string::npos, "stdplugin appleseed installed");
+  }
+  {
+    std::filesystem::create_directories("/tmp/symsolve_test_home_stdplugin_optout");
+    const char *cmd = "SYMSOLVE_HOME=/tmp/symsolve_test_home_stdplugin_optout SYMSOLVE_NO_STDPLUGIN_AUTO_INSTALL=1 ./symsolve-cli plugin --list-installed > /tmp/symsolve_cli_stdplugin_optout.txt";
+    require(std::system(cmd) == 0, "stdplugin optout list exits");
+    FILE *f = std::fopen("/tmp/symsolve_cli_stdplugin_optout.txt", "r");
+    require(f != nullptr, "stdplugin optout output readable");
+    std::string out;
+    char buf[512];
+    while (std::fgets(buf, sizeof(buf), f)) out += buf;
+    std::fclose(f);
+    require(out.find("SymSolve-AppleSeed.hpp") == std::string::npos, "stdplugin optout respected");
   }
   {
     const char *cmd = "printf '%s\\n' '%plugins' '%plugin load AppleSeed' '%plugins' '%quit' | ./symsolve-cli > /tmp/symsolve_cli_smoke.txt";

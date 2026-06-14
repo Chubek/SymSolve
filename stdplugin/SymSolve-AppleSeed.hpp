@@ -1,8 +1,9 @@
 #pragma once
 
-#include "SymSolve-Plugin.hpp"
+#include "../SymSolve-Plugin.hpp"
 
 #include <cmath>
+#include <limits>
 
 namespace symsolve {
 
