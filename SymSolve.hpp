@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstddef>
@@ -18,6 +19,33 @@
 #include <utility>
 #include <variant>
 #include <vector>
+
+#if __has_include(<simdette/setup/config.hpp>) && __has_include(<simdette/setup/detect_arch.hpp>) \
+    && __has_include(<simdette/core/batch.hpp>)
+#define SYMSOLVE_HAS_SIMDETTE 1
+#include <simdette/setup/config.hpp>
+#include <simdette/setup/detect_arch.hpp>
+#include <simdette/core/batch.hpp>
+#if (defined(__x86_64__) || defined(__i386__)) && __has_include(<simdette/arch/x86/sse.hpp>)
+#include <simdette/arch/x86/sse.hpp>
+#define SYMSOLVE_SIMDETTE_HAS_SSE_BACKEND 1
+#else
+#define SYMSOLVE_SIMDETTE_HAS_SSE_BACKEND 0
+#endif
+#if (defined(__aarch64__) || defined(__arm__) || defined(_M_ARM64) || defined(_M_ARM)) \
+    && __has_include(<simdette/arch/arm/neon.hpp>)
+#include <simdette/arch/arm/neon.hpp>
+#define SYMSOLVE_SIMDETTE_HAS_NEON_BACKEND 1
+#else
+#define SYMSOLVE_SIMDETTE_HAS_NEON_BACKEND 0
+#endif
+#define SYMSOLVE_SIMDETTE_HAS_AVX2_BACKEND 0
+#else
+#define SYMSOLVE_HAS_SIMDETTE 0
+#define SYMSOLVE_SIMDETTE_HAS_SSE_BACKEND 0
+#define SYMSOLVE_SIMDETTE_HAS_NEON_BACKEND 0
+#define SYMSOLVE_SIMDETTE_HAS_AVX2_BACKEND 0
+#endif
 
 namespace symsolve {
 
@@ -236,6 +264,160 @@ inline ExprPtr substitute(const ExprPtr &e, const std::string &name, const ExprP
 
 using Env = std::unordered_map<std::string, double>;
 
+enum class SimdMode { Off, AVX2, SSE4, NEON };
+
+struct SimdConfig {
+  SimdMode mode{SimdMode::Off};
+  bool enabled{false};
+  std::string detail{"off"};
+};
+
+inline SimdConfig &simd_config() {
+  static SimdConfig cfg{};
+  return cfg;
+}
+
+inline std::string simd_mode_name(SimdMode mode) {
+  switch (mode) {
+  case SimdMode::Off: return "off";
+  case SimdMode::AVX2: return "AVX2";
+  case SimdMode::SSE4: return "SSE4";
+  case SimdMode::NEON: return "NEON";
+  }
+  return "off";
+}
+
+inline bool simd_runtime_supports_avx2() {
+#if (defined(__x86_64__) || defined(__i386__)) && (defined(__GNUC__) || defined(__clang__))
+  __builtin_cpu_init();
+  return __builtin_cpu_supports("avx2");
+#else
+  return false;
+#endif
+}
+
+inline bool simd_runtime_supports_sse4() {
+#if (defined(__x86_64__) || defined(__i386__)) && (defined(__GNUC__) || defined(__clang__))
+  __builtin_cpu_init();
+  return __builtin_cpu_supports("sse4.1");
+#else
+  return false;
+#endif
+}
+
+inline bool simd_runtime_supports_neon() {
+#if defined(__aarch64__) || defined(__ARM_NEON) || defined(__ARM_NEON__)
+  return true;
+#else
+  return false;
+#endif
+}
+
+inline Result<std::string> enable_simd(const std::string &mode_text) {
+  std::string text = mode_text;
+  std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  auto &cfg = simd_config();
+  if (text == "off") {
+    cfg = SimdConfig{};
+    return {true, "off", {}};
+  }
+
+#if !SYMSOLVE_HAS_SIMDETTE
+  (void)cfg;
+  return {false, {}, "Simdette headers are not available in this build"};
+#else
+  if (text == "avx2") {
+#if SYMSOLVE_SIMDETTE_HAS_AVX2_BACKEND
+    if (!simd_runtime_supports_avx2()) return {false, {}, "AVX2 requested but CPU/OS support is unavailable"};
+    cfg.mode = SimdMode::AVX2;
+    cfg.enabled = true;
+    cfg.detail = "AVX2";
+    return {true, "AVX2", {}};
+#else
+    return {false, {}, "AVX2 backend was not compiled into this build"};
+#endif
+  }
+  if (text == "sse4" || text == "sse4.1" || text == "sse") {
+#if SYMSOLVE_SIMDETTE_HAS_SSE_BACKEND
+    if (!simd_runtime_supports_sse4()) return {false, {}, "SSE4 requested but CPU/OS support is unavailable"};
+    cfg.mode = SimdMode::SSE4;
+    cfg.enabled = true;
+    cfg.detail = "SSE4";
+    return {true, "SSE4", {}};
+#else
+    return {false, {}, "SSE backend was not compiled into this build"};
+#endif
+  }
+  if (text == "neon") {
+#if SYMSOLVE_SIMDETTE_HAS_NEON_BACKEND
+    if (!simd_runtime_supports_neon()) return {false, {}, "NEON requested but CPU/OS support is unavailable"};
+    cfg.mode = SimdMode::NEON;
+    cfg.enabled = true;
+    cfg.detail = "NEON";
+    return {true, "NEON", {}};
+#else
+    return {false, {}, "NEON backend was not compiled into this build"};
+#endif
+  }
+  return {false, {}, "unknown SIMD mode; use AVX2, SSE4, NEON, or off"};
+#endif
+}
+
+inline void disable_simd() {
+  simd_config() = SimdConfig{};
+}
+
+inline bool simd_enabled() {
+  return simd_config().enabled;
+}
+
+inline std::string simd_status() {
+  const auto &cfg = simd_config();
+  if (!cfg.enabled) return "off";
+  return cfg.detail;
+}
+
+inline std::vector<std::string> simd_compiled_modes() {
+  std::vector<std::string> modes;
+#if SYMSOLVE_SIMDETTE_HAS_AVX2_BACKEND
+  modes.push_back("AVX2");
+#endif
+#if SYMSOLVE_SIMDETTE_HAS_SSE_BACKEND
+  modes.push_back("SSE4");
+#endif
+#if SYMSOLVE_SIMDETTE_HAS_NEON_BACKEND
+  modes.push_back("NEON");
+#endif
+  return modes;
+}
+
+#if SYMSOLVE_HAS_SIMDETTE
+template <typename Arch>
+inline double simd_eval_binary(const Binary::Op op, double l, double r) {
+  using Batch = simdette::batch<float, Arch>;
+  std::array<float, Batch::width> left{};
+  std::array<float, Batch::width> right{};
+  left.fill(static_cast<float>(l));
+  right.fill(static_cast<float>(r));
+  const auto lv = Batch::load_unaligned(left.data());
+  const auto rv = Batch::load_unaligned(right.data());
+  Batch out{};
+  switch (op) {
+  case Binary::Op::Add: out = lv + rv; break;
+  case Binary::Op::Sub: out = lv - rv; break;
+  case Binary::Op::Mul: out = lv * rv; break;
+  case Binary::Op::Div:
+    if (r == 0.0) throw std::runtime_error("division by zero");
+    out = lv / rv;
+    break;
+  case Binary::Op::Pow: return std::pow(l, r);
+  }
+  std::array<float, Batch::width> lanes{};
+  out.store_unaligned(lanes.data());
+  return static_cast<double>(lanes[0]);
+}
+#endif
+
 inline double evaluate(const ExprPtr &e, const Env &env) {
   if (const auto *n = std::get_if<Number>(&e->node)) return to_double(n->value);
   if (const auto *s = std::get_if<Symbol>(&e->node)) {
@@ -247,6 +429,28 @@ inline double evaluate(const ExprPtr &e, const Env &env) {
   if (const auto *b = std::get_if<Binary>(&e->node)) {
     double l = evaluate(b->lhs, env);
     double r = evaluate(b->rhs, env);
+#if SYMSOLVE_HAS_SIMDETTE
+    const auto &cfg = simd_config();
+    if (cfg.enabled) {
+      double out = 0.0;
+      switch (cfg.mode) {
+#if SYMSOLVE_SIMDETTE_HAS_AVX2_BACKEND
+      case SimdMode::AVX2: out = simd_eval_binary<simdette::avx2>(b->op, l, r); break;
+#endif
+#if SYMSOLVE_SIMDETTE_HAS_SSE_BACKEND
+      case SimdMode::SSE4: out = simd_eval_binary<simdette::sse>(b->op, l, r); break;
+#endif
+#if SYMSOLVE_SIMDETTE_HAS_NEON_BACKEND
+      case SimdMode::NEON: out = simd_eval_binary<simdette::neon>(b->op, l, r); break;
+#endif
+      case SimdMode::Off: break;
+      }
+      if (cfg.mode != SimdMode::Off) {
+        if (!std::isfinite(out)) throw std::runtime_error("operation produced non-finite value");
+        return out;
+      }
+    }
+#endif
     switch (b->op) {
     case Binary::Op::Add: return l + r;
     case Binary::Op::Sub: return l - r;

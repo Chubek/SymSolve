@@ -79,6 +79,27 @@ int main() {
     require(std::fabs(symsolve::evaluate(sub, env) - 8.0) < 1e-12, "eval");
   }
   {
+    auto off = symsolve::enable_simd("off");
+    require(off.ok, "simd off accepted");
+    require(!symsolve::simd_enabled(), "simd disabled");
+    require(symsolve::simd_status() == "off", "simd off status");
+    auto bad = symsolve::enable_simd("not-a-mode");
+    require(!bad.ok, "simd unknown mode rejected");
+    auto modes = symsolve::simd_compiled_modes();
+    (void)modes;
+  }
+  {
+    auto expr = symsolve::parse("sqrt(9) + sin(0)");
+    auto scalar = symsolve::evaluate(expr, {});
+    auto try_avx2 = symsolve::enable_simd("AVX2");
+    if (try_avx2.ok) {
+      auto simd = symsolve::evaluate(expr, {});
+      require(std::fabs(simd - scalar) < 1e-12, "simd avx2 matches scalar");
+    }
+    auto off = symsolve::enable_simd("off");
+    require(off.ok, "simd off after optional enable");
+  }
+  {
     auto expr = symsolve::parse("log(0)");
     auto ev = symsolve::try_evaluate(expr, {});
     require(!ev.ok, "domain error log");
@@ -211,6 +232,28 @@ int main() {
     require(out.find("(no plugins loaded)") != std::string::npos, "plugins empty message");
     require(out.find("plugin loaded: AppleSeed") != std::string::npos, "plugin load message");
     require(out.find("AppleSeed") != std::string::npos, "plugins listing");
+  }
+  {
+    const char *cmd = "printf '%s\\n' '%simd' '%simd off' '%simd' '%quit' | ./symsolve-cli > /tmp/symsolve_cli_simd.txt";
+    require(std::system(cmd) == 0, "cli simd directive exits");
+    FILE *f = std::fopen("/tmp/symsolve_cli_simd.txt", "r");
+    require(f != nullptr, "cli simd output readable");
+    std::string out;
+    char buf[512];
+    while (std::fgets(buf, sizeof(buf), f)) out += buf;
+    std::fclose(f);
+    require(out.find("simd: off") != std::string::npos, "simd status/off output");
+  }
+  {
+    const char *cmd = "printf '%s\\n' '%simd list' '%quit' | ./symsolve-cli > /tmp/symsolve_cli_simd_list.txt";
+    require(std::system(cmd) == 0, "cli simd list exits");
+    FILE *f = std::fopen("/tmp/symsolve_cli_simd_list.txt", "r");
+    require(f != nullptr, "cli simd list output readable");
+    std::string out;
+    char buf[512];
+    while (std::fgets(buf, sizeof(buf), f)) out += buf;
+    std::fclose(f);
+    require(!out.empty(), "simd list produced output");
   }
   {
     const char *cmd = "./symsolve-cli --version > /tmp/symsolve_cli_version.txt";

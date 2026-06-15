@@ -1,6 +1,6 @@
 # SymSolve
 
-`SymSolve` is a compact symbolic math toolkit in modern C++17 with:
+`SymSolve` is a compact symbolic math toolkit in modern C++20 with:
 - a header-only core API (`SymSolve.hpp`);
 - a lightweight plugin API (`SymSolve-Plugin.hpp`);
 - bundled standard plugins (`stdplugin/*.hpp`, including `SymSolve-AppleSeed.hpp`);
@@ -102,6 +102,7 @@ REPL directives:
 - `%run <expr>`, `%load <file>`;
 - `%save-session <file>`, `%load-session <file>`;
 - `%highlight on|off`;
+- `%simd AVX2|SSE4|NEON|off` (optional, runtime toggle when supported);
 - `%plugin load|unload <name>`;
 - `%plugin list-installed`;
 - `%plugin install <header>`.
@@ -132,6 +133,15 @@ symsolve-cli compile my_tool.cpp -O2 -o my_tool
 
 - `SYMSOLVE_HOME` overrides `$HOME` for plugin install/list resolution.
 - `SYMSOLVE_NO_STDPLUGIN_AUTO_INSTALL=1` disables default bundled-stdplugin auto-copy to user plugin dir.
+
+## Optional SIMD Runtime Toggle
+
+- SymSolve keeps scalar evaluation as default.
+- If Simdette headers are available at build time, users can enable SIMD at runtime:
+  - C++ API: `symsolve::enable_simd("AVX2" | "SSE4" | "NEON" | "off")`
+  - C++ API status: `symsolve::simd_status()`, `symsolve::simd_enabled()`, `symsolve::disable_simd()`
+  - CLI directive: `%simd AVX2|SSE4|NEON|off`, `%simd` for current status, `%simd list` for compiled modes.
+- Enabling is validated against both compiled backend availability and runtime architecture support. Unsupported requests fail safely and keep current mode.
 
 ## Stability Notes
 

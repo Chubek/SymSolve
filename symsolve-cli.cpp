@@ -31,7 +31,10 @@ void print_help() {
       << "  symsolve-cli plugin --install <header>\n"
       << "  symsolve-cli plugin --install-stdplugin [--force]\n"
       << "  symsolve-cli plugin --list-installed\n"
-      << "  symsolve-cli compile <source.cpp> [compiler flags...]\n";
+      << "  symsolve-cli compile <source.cpp> [compiler flags...]\n"
+      << "REPL directive:\n"
+      << "  %simd AVX2|SSE4|NEON|off\n"
+      << "  %simd list\n";
 }
 
 std::string home_dir() {
@@ -176,7 +179,12 @@ void cmd_compile(const std::vector<std::string> &args) {
   std::filesystem::path root = std::filesystem::current_path();
   if (args[0].find('"') != std::string::npos) throw std::runtime_error("invalid source path");
   std::ostringstream cmd;
-  cmd << compiler << " -std=c++17 -I\"" << root.string() << "\" -I\"" << user_plugin_dir().string() << "\" \"" << args[0] << "\"";
+  cmd << compiler << " -std=c++20 -I\"" << root.string() << "\" -I\"" << user_plugin_dir().string() << "\"";
+  const auto simdette_include = root / "Simdette" / "include";
+  if (std::filesystem::exists(simdette_include) && std::filesystem::is_directory(simdette_include)) {
+    cmd << " -I\"" << simdette_include.string() << "\"";
+  }
+  cmd << " \"" << args[0] << "\"";
   for (std::size_t i = 1; i < args.size(); ++i) {
     if (args[i].find('"') != std::string::npos) throw std::runtime_error("unsupported quote in compile flags");
     cmd << " " << args[i];
@@ -232,7 +240,27 @@ void run_text(const std::string &line, Session &session) {
 
 void handle_directive(const std::string &line, Session &session) {
   if (line == "%help") {
-    std::cout << "%help %quit %vars %plugins %highlight on|off %load <file> %run <expr> %save-session <file> %load-session <file> %plugin load|unload <name> %plugin list-installed %plugin install <header>\n";
+    std::cout << "%help %quit %vars %plugins %highlight on|off %simd AVX2|SSE4|NEON|off|list %load <file> %run <expr> %save-session <file> %load-session <file> %plugin load|unload <name> %plugin list-installed %plugin install <header>\n";
+    return;
+  }
+  if (line == "%simd list") {
+    const auto modes = symsolve::simd_compiled_modes();
+    if (modes.empty()) {
+      std::cout << "(no SIMD backends compiled)\n";
+      return;
+    }
+    for (const auto &mode : modes) std::cout << mode << "\n";
+    return;
+  }
+  if (line == "%simd" || line == "%simd status") {
+    std::cout << "simd: " << symsolve::simd_status() << "\n";
+    return;
+  }
+  if (line.rfind("%simd ", 0) == 0) {
+    const auto mode = trim_copy(line.substr(6));
+    auto set = symsolve::enable_simd(mode);
+    if (!set.ok) throw std::runtime_error(set.error);
+    std::cout << "simd: " << symsolve::simd_status() << "\n";
     return;
   }
   if (line == "%plugins") {

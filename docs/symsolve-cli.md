@@ -23,6 +23,8 @@ Directives:
 - `%save-session <file>`;
 - `%load-session <file>`;
 - `%highlight on|off`;
+- `%simd AVX2|SSE4|NEON|off`;
+- `%simd list`;
 - `%plugin load <name>`;
 - `%plugin unload <name>`.
 - `%plugin list-installed`.
@@ -36,3 +38,12 @@ Plugin directive semantics:
 Environment:
 - `SYMSOLVE_HOME` overrides `$HOME` for plugin install/list path resolution.
 - `SYMSOLVE_NO_STDPLUGIN_AUTO_INSTALL=1` disables default stdplugin header copy into the user plugin dir.
+
+SIMD directive semantics:
+- `%simd AVX2` enables AVX2 evaluation path when available and supported by the current CPU/OS.
+- `%simd SSE4` enables SSE4 evaluation path when available and supported.
+- `%simd NEON` enables NEON evaluation path when available and supported.
+- `%simd off` disables SIMD and returns to scalar execution.
+- `%simd` or `%simd status` prints current SIMD mode.
+- `%simd list` prints SIMD modes compiled into the current build.
+- If the requested mode is not compiled in or not supported at runtime, the command fails clearly and keeps current mode unchanged.
